@@ -4,10 +4,42 @@ import { processExotelCallStatus } from '../webhooks/exotel.webhook'
 import { processExoVoiceAnalyzeResult } from '../webhooks/exotelAnalyze.webhook'
 import { processExotelSmsStatus } from '../webhooks/exotelSms.webhook'
 import { processWebsiteLead } from '../webhooks/website.webhook'
+import { KrayaWebhookPayload, processKrayaLeadWebhook } from '../webhooks/kraya.webhook'
 import { ExotelCallStatusPayload, ExotelSMSStatusCallbackPayload, ExoVoiceAnalyzeWebhookPayload } from '../types/exotel.types'
+import { krayaConfig } from '../config/kraya'
 import { logger } from '../utils/logger'
+import crypto from 'crypto'
 
 export { handleMakeLead } from '../webhooks/make.webhook'
+
+// Constant-time comparison; hashing first makes the lengths equal.
+const secretsMatch = (provided: string, expected: string): boolean => {
+  const a = crypto.createHash('sha256').update(provided).digest()
+  const b = crypto.createHash('sha256').update(expected).digest()
+  return crypto.timingSafeEqual(a, b)
+}
+
+export const handleKrayaLeadWebhook = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const expectedSecret = krayaConfig.webhookSecret
+    if (!expectedSecret) {
+      logger.warn('Kraya webhook called but KRAYA_WEBHOOK_SECRET is not set')
+      return res.status(503).json({ success: false, message: 'Kraya webhook is not configured' })
+    }
+
+    const providedSecret = String(req.get('x-kraya-webhook-secret') || '').trim()
+    if (!providedSecret || !secretsMatch(providedSecret, expectedSecret)) {
+      return res.status(401).json({ success: false, message: 'Invalid webhook secret' })
+    }
+
+    const body = req.body && typeof req.body === 'object' ? (req.body as KrayaWebhookPayload) : {}
+    const result = await processKrayaLeadWebhook(body)
+    return res.status(200).json({ success: true, ...result })
+  } catch (err) {
+    // Non-2xx makes Kraya retry (after 30s, then 60s).
+    next(err)
+  }
+}
 
 const parseWebsiteLeadPayload = (payload: Record<string, any>) => {
   const normalizeFieldEntry = (key: string, value: unknown) => {

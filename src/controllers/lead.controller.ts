@@ -38,6 +38,7 @@ import { normalizeLeadFields, type LeadFieldDefinition, type LeadFieldKey } from
 import { parseImportFile } from '../utils/csvParser'
 import { getLeadOwnershipAction } from '../utils/leadTransferHistory'
 import { isValid, parse as parseDate, parseISO } from 'date-fns'
+import { SKIP_KRAYA_SYNC } from '../utils/leadEvents'
 
 const ALLOWED_STATUS_MESSAGE = `Valid status is required. Allowed: ${DISPOSITIONS.map(dispositionLabel).join(', ')}`
 const FAILED_REASONS = ['Budget Issue', 'Not Interested', 'Location Issue', 'Timeline Issue', 'Competition', 'Not Responding', 'Not Enquired', 'Invalid Number', 'Other']
@@ -1402,7 +1403,9 @@ export const importLeadsFromFile = async (req: Request, res: Response, next: Nex
         ? normalizePhone(String(mappedValues.alternatePhone)) || null
         : null
 
-      const createdLead = await Lead.create({
+      // Bulk imports stay out of the Kraya sync (one upload must not start
+      // WhatsApp follow-ups to hundreds of people), hence new + $locals + save.
+      const createdLead = new Lead({
         name: String(leadValues.name || '').trim(),
         phone: normalizedPhone,
         alternatePhone: importedAltPhone,
@@ -1430,6 +1433,8 @@ export const importLeadsFromFile = async (req: Request, res: Response, next: Nex
         createdAt: receivedDate || undefined,
         updatedAt: receivedDate || undefined,
       })
+      createdLead.$locals[SKIP_KRAYA_SYNC] = true
+      await createdLead.save()
 
       await syncImportedFollowUpReminder({
         leadId: createdLead._id,

@@ -11,6 +11,7 @@ import { S3_RECORDINGS_PREFIX } from '../config/constants'
 import { logger } from '../utils/logger'
 import { notifyMissedCall, notifyNewLeadCreated } from '../services/notification.service'
 import { routeLead } from '../services/leadRouting.service'
+import { syncCallToKraya } from '../services/kraya.service'
 
 const parseIstDate = (value?: string | null): Date | null => {
   if (!value) return null
@@ -572,6 +573,10 @@ const runTerminalPostProcessing = async (
   call: any,
   options: { callSid: string; recordingUrl?: string | null; outcome?: string | null }
 ) => {
+  // Log the finished call in Kraya AI (no-op unless KRAYA_ENABLED). Idempotent,
+  // so repeated terminal callbacks for one call are fine.
+  void syncCallToKraya(call._id)
+
   if (options.outcome === 'Connected') {
     // CRITICAL: previously this used Lead.findByIdAndUpdate with an object as the
     // first arg, which only extracts `_id` and silently ignores the `disposition`

@@ -39,6 +39,11 @@ export interface ICall extends Document {
   sentimentConfidence?: number | null
   aiCategory?: string | null
   aiCategoryConfidence?: number | null
+  // Kraya AI call log — 'pending' while a create request is in flight so a
+  // repeated terminal callback cannot log the same call twice.
+  krayaCallId?: number | null
+  krayaSyncState?: 'pending' | 'synced' | 'skipped' | 'failed' | null
+  krayaSyncError?: string | null
   createdAt: Date
   updatedAt: Date
 }
@@ -99,6 +104,13 @@ const CallSchema = new Schema<ICall>(
     sentimentConfidence: { type: Number, default: null },
     aiCategory: { type: String, default: null },
     aiCategoryConfidence: { type: Number, default: null },
+    krayaCallId: { type: Number, default: null },
+    krayaSyncState: {
+      type: String,
+      enum: ['pending', 'synced', 'skipped', 'failed', null],
+      default: null,
+    },
+    krayaSyncError: { type: String, default: null },
   },
   { timestamps: true }
 )

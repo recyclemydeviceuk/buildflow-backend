@@ -9,11 +9,13 @@ import { startReminderNotifier, stopReminderNotifier } from './jobs/reminderNoti
 import { startCallSyncPoller, stopCallSyncPoller } from './jobs/callSyncPoller.job'
 import { startTeamDigest, stopTeamDigest } from './jobs/teamDigest.job'
 import { integrationSyncJob } from './jobs/integrationSync.job'
+import { registerKrayaLeadSync } from './services/kraya.service'
 
 const httpServer = http.createServer(app)
 
 initSocket(httpServer)
 initTimyWebSocketServer(httpServer)
+registerKrayaLeadSync()
 
 const start = async () => {
   await connectDB()

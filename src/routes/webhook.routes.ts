@@ -8,6 +8,7 @@ import {
   handleMakeLead,
   handleWhatsAppWebhook,
   verifyWhatsAppWebhook,
+  handleKrayaLeadWebhook,
 } from '../controllers/webhook.controller'
 
 const router = Router()
@@ -27,6 +28,8 @@ router.post('/exotel/analyze', handleExotelAnalyzeResult)
 router.post('/website/lead', handleWebsiteLead)
 
 router.post('/make/lead', handleMakeLead)
+
+router.post('/kraya/lead', handleKrayaLeadWebhook)
 
 router.get('/whatsapp', verifyWhatsAppWebhook)
 router.post('/whatsapp', handleWhatsAppWebhook)

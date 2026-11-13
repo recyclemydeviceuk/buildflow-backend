@@ -1,5 +1,6 @@
 import mongoose, { Schema, Document, Model } from 'mongoose'
 import { LEGACY_MEETING_TYPES, MEETING_TYPES, STORED_DISPOSITIONS } from '../config/constants'
+import { LEAD_CREATED, leadEvents } from '../utils/leadEvents'
 
 export interface ILeadStatusNote {
   status: string
@@ -84,6 +85,12 @@ export interface ILead extends Document {
   // `from` is where an undo takes the lead back to, and undo pops that entry.
   dispositionHistory: ILeadDispositionChange[]
   websiteFormData?: Record<string, string> | null
+  // Kraya AI link — set once the lead exists in Kraya (pushed by us or sent by them).
+  krayaLeadId?: number | null
+  krayaStage?: string | null
+  krayaPipeline?: string | null
+  krayaSyncedAt?: Date | null
+  krayaSyncError?: string | null
   createdAt: Date
   updatedAt: Date
 }
@@ -182,6 +189,11 @@ const LeadSchema = new Schema<ILead>(
     statusNotes: { type: [LeadStatusNoteSchema], default: [] },
     dispositionHistory: { type: [LeadDispositionChangeSchema], default: [] },
     websiteFormData: { type: Schema.Types.Mixed, default: null },
+    krayaLeadId: { type: Number, default: null },
+    krayaStage: { type: String, default: null, trim: true },
+    krayaPipeline: { type: String, default: null, trim: true },
+    krayaSyncedAt: { type: Date, default: null },
+    krayaSyncError: { type: String, default: null },
   },
   { timestamps: true }
 )
@@ -199,6 +211,27 @@ LeadSchema.index({ isInQueue: 1 })
 LeadSchema.index({ owner: 1, disposition: 1 })
 LeadSchema.index({ disposition: 1, expectedMonth: 1 })
 LeadSchema.index({ name: 'text', phone: 'text', alternatePhone: 'text', email: 'text' })
+LeadSchema.index({ krayaLeadId: 1 }, { sparse: true })
+
+// ─────────────────────────────────────────────────────────────────────────
+// "Lead created" event for integrations (Kraya). Every creation path goes
+// through save() (Lead.create included), so remembering isNew in pre-save and
+// emitting in post-save catches them all without touching each call site.
+// ─────────────────────────────────────────────────────────────────────────
+LeadSchema.pre('save', function (next) {
+  this.$locals.wasNew = this.isNew
+  next()
+})
+
+LeadSchema.post('save', function (doc) {
+  if (!doc.$locals.wasNew) return
+  doc.$locals.wasNew = false
+  try {
+    leadEvents.emit(LEAD_CREATED, doc)
+  } catch {
+    // a listener bug must never fail the save
+  }
+})
 
 // ─────────────────────────────────────────────────────────────────────────
 // Forensic middleware: log every meaningful write to disposition / name /

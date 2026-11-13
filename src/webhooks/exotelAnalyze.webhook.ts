@@ -2,6 +2,7 @@ import { Call } from '../models/Call'
 import { emitToTeam } from '../config/socket'
 import { ExoVoiceAnalyzeWebhookPayload } from '../types/exotel.types'
 import { logger } from '../utils/logger'
+import { syncCallToKraya } from '../services/kraya.service'
 
 export const processExoVoiceAnalyzeResult = async (
   payload: ExoVoiceAnalyzeWebhookPayload
@@ -43,6 +44,9 @@ export const processExoVoiceAnalyzeResult = async (
     }
 
     await call.save()
+
+    // Add the AI summary to the call's Kraya log (no-op unless KRAYA_ENABLED).
+    void syncCallToKraya(call._id)
 
     logger.info('ExoVoiceAnalyze result stored', {
       callSID,

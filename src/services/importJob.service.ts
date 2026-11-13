@@ -3,6 +3,7 @@ import { Lead } from '../models/Lead'
 import { QueueItem } from '../models/QueueItem'
 import { parseCSV, parseXLSX, ParsedRow } from '../utils/csvParser'
 import { logger } from '../utils/logger'
+import { SKIP_KRAYA_SYNC } from '../utils/leadEvents'
 
 export const processImportJob = async (jobId: string): Promise<void> => {
   const job = await ImportJob.findOne({ jobId })
@@ -32,7 +33,9 @@ export const processImportJob = async (jobId: string): Promise<void> => {
           continue
         }
 
-        const lead = await Lead.create({
+        // Bulk imports stay out of the Kraya sync (one upload must not start
+        // WhatsApp follow-ups to hundreds of people), hence new + $locals + save.
+        const lead = new Lead({
           name: row.name,
           phone: row.phone,
           email: row.email || null,
@@ -46,6 +49,8 @@ export const processImportJob = async (jobId: string): Promise<void> => {
           utmCampaign: row.utmCampaign || null,
           lastActivity: new Date(),
         })
+        lead.$locals[SKIP_KRAYA_SYNC] = true
+        await lead.save()
 
         await QueueItem.create({
           leadId: lead._id,
