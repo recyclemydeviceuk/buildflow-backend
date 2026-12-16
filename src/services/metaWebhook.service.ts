@@ -69,7 +69,11 @@ export const ensureMetaWebhook = async (): Promise<{ ready: boolean; error: stri
 
   try {
     const appToken = `${appId}|${appSecret}`
-    const current = await graphGet<{ data?: any[] }>(`${appId}/subscriptions`, { token: appToken })
+    const current = await graphGet<{ data?: any[] }>(`${appId}/subscriptions`, { token: appToken }).catch((err) => {
+      // Meta calls this an "access token" error, which points at the wrong setting.
+      if (toMetaError(err).isAuth) throw new Error('META_APP_SECRET is not the secret of the app in META_APP_ID')
+      throw err
+    })
     const page = (current.data || []).find((item) => item.object === 'page')
     if (page?.active && page.callback_url && page.callback_url !== webhookUrl) {
       return finish(`This Meta app already sends Page updates to another address (${new URL(page.callback_url).host})`)

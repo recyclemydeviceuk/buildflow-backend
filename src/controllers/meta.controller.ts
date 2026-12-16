@@ -33,7 +33,7 @@ export const getMetaStatus = async (_req: Request, res: Response, next: NextFunc
       ]),
       MetaConversionEvent.findOne({ state: 'sent' }).sort({ sentAt: -1 }).select('sentAt').lean(),
       MetaLeadIntake.find()
-        .sort({ createdAt: -1 })
+        .sort({ metaCreatedAt: -1, createdAt: -1 })
         .limit(15)
         .select('leadgenId via state result lead metaCreatedAt createdAt lastError')
         .populate('lead', 'name disposition campaign metaAdsetName metaAdName')
@@ -153,7 +153,7 @@ export const checkMetaConnection = async (_req: Request, res: Response, next: Ne
     if (metaConfig.leadsReady) {
       await check('Instant delivery', async () => {
         const { error } = await ensureMetaWebhook()
-        if (error) throw new Error(`${error}. New leads still arrive within about a minute.`)
+        if (error) throw new Error(`${error.replace(/\.$/, '')}. New leads still arrive within about a minute.`)
         return 'Meta sends new leads the moment they are submitted'
       })
     }
