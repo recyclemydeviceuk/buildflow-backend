@@ -153,7 +153,7 @@ export const checkMetaConnection = async (_req: Request, res: Response, next: Ne
     if (metaConfig.leadsReady) {
       await check('Instant delivery', async () => {
         const { error } = await ensureMetaWebhook()
-        if (error) throw new Error(`${error.replace(/\.$/, '')}. New leads still arrive within about a minute.`)
+        if (error) throw new Error(`${error.replace(/\.$/, '')}. New leads still arrive within seconds, because the CRM checks Meta every 5 seconds.`)
         return 'Meta sends new leads the moment they are submitted'
       })
     }

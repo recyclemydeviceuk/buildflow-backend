@@ -24,18 +24,21 @@ import { notifyNewLeadCreated } from './notification.service'
 
 // Meta → BuildFlow lead feed, with no third party in between.
 //
-//   webhook  ─┐
-//             ├─► MetaLeadIntake (unique lead id) ─► fetch details ─► CRM lead
-//   poll ─────┘
+//   webhook     ─┐
+//   quick poll  ─┼─► MetaLeadIntake (unique lead id) ─► fetch details ─► CRM lead
+//   full poll   ─┘
 //
-// The webhook makes it immediate. The poll runs every minute regardless and
-// resumes from the last good run, so a missed webhook or a restart costs
-// minutes, never leads.
+// The webhook is immediate but needs the app secret and a published app. The
+// quick poll gets close without either: every few seconds it reads only the
+// forms that are bringing leads. The full poll reads every form each minute and
+// resumes from the last good run, so a restart costs minutes, never leads.
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const POLL_OVERLAP_MS = 2 * HOUR
 const POLL_CONCURRENCY = 8
+const QUICK_WINDOW_MS = 15 * MINUTE
+const BUSY_FORM_MS = 14 * 24 * HOUR
 const MAX_CATCH_UP_MS = 30 * 24 * HOUR
 const LOCK_MS = 2 * MINUTE
 const MAX_ATTEMPTS = 40
@@ -68,6 +71,7 @@ export interface MetaForm {
   name: string | null
   status: string | null
   pageId: string | null
+  createdAt: Date | null
 }
 
 interface AdDetails {
@@ -82,12 +86,15 @@ const pageTokens = cacheFor<string | null>(HOUR)
 const formLists = cacheFor<MetaForm[]>(10 * MINUTE)
 const formNames = cacheFor<string | null>(6 * HOUR)
 const adDetails = cacheFor<AdDetails>(6 * HOUR)
+const busyForms = cacheFor<MetaForm[]>(MINUTE)
 
 export const clearMetaCaches = (): void => {
   pageTokens.clear()
   formLists.clear()
   formNames.clear()
   adDetails.clear()
+  busyForms.clear()
+  quickPausedUntil = 0
   readStrategy = 0
 }
 
@@ -120,6 +127,7 @@ const STRATEGIES = [
   { fields: BASIC_FIELDS, usePageToken: true },
 ]
 let readStrategy = 0
+let quickPausedUntil = 0
 
 const readWithBestAccess = async <T>(
   pageId: string | null,
@@ -172,7 +180,7 @@ const fetchFormLeads = (form: MetaForm, since: Date): Promise<RawMetaLead[]> =>
 /** Forms to poll: the configured ones, else every active form on the Pages. */
 export const listLeadForms = async (includeInactive = false): Promise<MetaForm[]> => {
   if (metaConfig.formIds.length) {
-    return metaConfig.formIds.map((id) => ({ id, name: null, status: null, pageId: defaultPageId() }))
+    return metaConfig.formIds.map((id) => ({ id, name: null, status: null, pageId: defaultPageId(), createdAt: null }))
   }
   const forms: MetaForm[] = []
   for (const pageId of metaConfig.pageIds) {
@@ -181,7 +189,7 @@ export const listLeadForms = async (includeInactive = false): Promise<MetaForm[]
       const token = (await getPageToken(pageId)) || undefined
       const rows = await graphGetAll<any>(`${pageId}/leadgen_forms`, {
         token,
-        params: { fields: 'id,name,status', limit: 100 },
+        params: { fields: 'id,name,status,created_time', limit: 100 },
       })
       pageForms = formLists.set(
         pageId,
@@ -190,6 +198,7 @@ export const listLeadForms = async (includeInactive = false): Promise<MetaForm[]
           name: row.name || null,
           status: row.status ? String(row.status).toUpperCase() : null,
           pageId,
+          createdAt: metaTime(row.created_time),
         }))
       )
     }
@@ -513,6 +522,71 @@ export interface PollSummary {
   errors: string[]
 }
 
+/** Queue the leads not seen before. Returns how many there were. */
+const enqueueFormLeads = async (form: MetaForm, leads: RawMetaLead[]): Promise<number> => {
+  const ids = leads.map((raw) => metaId(raw.id)).filter((id): id is string => Boolean(id))
+  if (!ids.length) return 0
+  const known = new Set(await MetaLeadIntake.distinct('leadgenId', { leadgenId: { $in: ids } }))
+  let added = 0
+  for (const raw of leads) {
+    const leadgenId = metaId(raw.id)
+    if (!leadgenId || known.has(leadgenId)) continue
+    const isNew = await enqueueMetaLead({
+      leadgenId,
+      pageId: form.pageId,
+      formId: form.id,
+      adId: metaId(raw.ad_id),
+      createdAt: metaTime(raw.created_time),
+      via: 'poll',
+    })
+    if (isNew) added += 1
+  }
+  return added
+}
+
+/** Forms worth watching closely: they brought a lead, or were made, recently. */
+const listBusyForms = async (): Promise<MetaForm[]> => {
+  const cached = busyForms.get('all')
+  if (cached) return cached
+  const since = new Date(Date.now() - BUSY_FORM_MS)
+  const [forms, recent] = await Promise.all([
+    listLeadForms(),
+    MetaLeadIntake.distinct('formId', { metaCreatedAt: { $gte: since } }),
+  ])
+  const withLeads = new Set(recent.map(String))
+  return busyForms.set(
+    'all',
+    forms.filter((form) => withLeads.has(form.id) || (form.createdAt !== null && form.createdAt >= since))
+  )
+}
+
+/**
+ * Read only the busy forms, only the last few minutes. Leaves the full poll's
+ * marker alone, so anything missed here is still picked up within the minute.
+ */
+export const quickPollMetaLeads = async (): Promise<number> => {
+  if (Date.now() < quickPausedUntil) return 0
+  const since = new Date(Date.now() - QUICK_WINDOW_MS)
+  const results = await Promise.allSettled(
+    (await listBusyForms()).map(async (form) => enqueueFormLeads(form, await fetchFormLeads(form, since)))
+  )
+  let added = 0
+  for (const result of results) {
+    if (result.status === 'fulfilled') {
+      added += result.value
+      continue
+    }
+    // One broken form is the full poll's to report. A bad token, a limit or an
+    // outage affects every form, so stop asking for a while.
+    const error = toMetaError(result.reason)
+    if (!error.isAuth && !error.retryable) continue
+    const until = Date.now() + (error.isRateLimit ? 15 * MINUTE : MINUTE)
+    if (until > quickPausedUntil + MINUTE) logger.warn('Meta quick lead check paused', { error: error.message })
+    quickPausedUntil = Math.max(quickPausedUntil, until)
+  }
+  return added
+}
+
 let polling: Promise<PollSummary> | null = null
 
 const runPoll = async (): Promise<PollSummary> => {
@@ -531,19 +605,7 @@ const runPoll = async (): Promise<PollSummary> => {
       try {
         const leads = await fetchFormLeads(form, since)
         summary.found += leads.length
-        for (const raw of leads) {
-          const leadgenId = metaId(raw.id)
-          if (!leadgenId) continue
-          const added = await enqueueMetaLead({
-            leadgenId,
-            pageId: form.pageId,
-            formId: form.id,
-            adId: metaId(raw.ad_id),
-            createdAt: metaTime(raw.created_time),
-            via: 'poll',
-          })
-          if (added) summary.added += 1
-        }
+        summary.added += await enqueueFormLeads(form, leads)
       } catch (err) {
         const error = toMetaError(err)
         if (error.isAuth) {
