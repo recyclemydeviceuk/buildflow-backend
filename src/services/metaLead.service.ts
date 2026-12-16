@@ -35,6 +35,7 @@ import { notifyNewLeadCreated } from './notification.service'
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const POLL_OVERLAP_MS = 2 * HOUR
+const POLL_CONCURRENCY = 8
 const MAX_CATCH_UP_MS = 30 * 24 * HOUR
 const LOCK_MS = 2 * MINUTE
 const MAX_ATTEMPTS = 40
@@ -525,7 +526,8 @@ const runPoll = async (): Promise<PollSummary> => {
   try {
     const forms = await listLeadForms()
     summary.forms = forms.length
-    for (const form of forms) {
+    const waiting = [...forms]
+    const pollForm = async (form: MetaForm) => {
       try {
         const leads = await fetchFormLeads(form, since)
         summary.found += leads.length
@@ -544,10 +546,18 @@ const runPoll = async (): Promise<PollSummary> => {
         }
       } catch (err) {
         const error = toMetaError(err)
-        if (error.isAuth) throw error
+        if (error.isAuth) {
+          waiting.length = 0 // every other form would fail the same way
+          throw error
+        }
         summary.errors.push(`${form.name || form.id}: ${error.message}`)
       }
     }
+    // The Page has 80+ active forms; one at a time takes over half a minute.
+    const worker = async () => {
+      for (let form = waiting.shift(); form; form = waiting.shift()) await pollForm(form)
+    }
+    await Promise.all(Array.from({ length: POLL_CONCURRENCY }, worker))
   } catch (err) {
     summary.errors.push(toMetaError(err).message)
   }

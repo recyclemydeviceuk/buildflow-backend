@@ -42,6 +42,25 @@ describe('Meta lead fields', () => {
     assert.ok(!answersNote(parsed.answers).includes('9900000001'))
   })
 
+  it('reads multiple-choice answers and a city-then-area form', () => {
+    const parsed = parseMetaAnswers([
+      { name: 'do_you_already_own_a_plot?', values: ['____yes,_i_own_a_plot'] },
+      { name: 'what_is_your_budget?', values: ['____₹50–75_lakhs'] },
+      { name: 'is_your_plot_located_in_bengaluru_or_mysuru?_(currently_only_these)', values: ['mysuru'] },
+      { name: 'which_area_in_bangalore_is_your_plot_located_in?(specific_area)', values: ['NA'] },
+      { name: 'which_area_in_mysore_is_your_plot_located_in?(specific_area)', values: ['Hebbal 2nd stage'] },
+      { name: 'how_many_floors?', values: ['ground_+_2'] },
+      { name: 'email', values: ['some_one@example.com'] },
+    ])
+    assert.equal(parsed.plotOwned, true)
+    assert.equal(parsed.budget, '₹50–75 lakhs')
+    assert.equal(parsed.plotLocation, 'Hebbal 2nd stage, mysuru')
+    assert.equal(resolveMetaCity(parsed, [], 'Unknown'), 'Mysore')
+    assert.equal(parsed.answers['How many floors?'], 'Ground + 2')
+    assert.equal(detectServedCity('Kengeri, Mysore Road'), 'Bangalore')
+    assert.equal(parsed.email, 'some_one@example.com')
+  })
+
   it('handles split names, two phones, repeated questions and unclear answers', () => {
     const parsed = parseMetaAnswers([
       { name: 'first_name', values: ['Asha'] },

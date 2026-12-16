@@ -11,7 +11,7 @@
 //   META_ACCESS_TOKEN         system-user token. Needs leads_retrieval,
 //                             pages_show_list, pages_read_engagement,
 //                             pages_manage_metadata, pages_manage_ads,
-//                             ads_management, ads_read, business_management.
+//                             ads_management, ads_read.
 //   META_PAGE_ID              Facebook Page id(s) the lead forms belong to.
 //   META_DATASET_ID           Events Manager dataset that receives statuses.
 //   META_APP_ID / META_APP_SECRET

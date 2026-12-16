@@ -81,6 +81,18 @@ export const questionLabel = (key: string): string => {
   return label ? label.charAt(0).toUpperCase() + label.slice(1) : 'Question'
 }
 
+/**
+ * Multiple-choice answers also arrive as keys: "____₹50–75_lakhs". They never
+ * contain a space, which is how they differ from what a customer typed.
+ */
+const answerText = (value: string): string => {
+  if (!value.includes('_') || /\s/.test(value)) return value
+  const text = value.replace(/_+/g, ' ').trim()
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : value
+}
+
+const isBlankAnswer = (value: string): boolean => /^(na|n\/a|nil|none|no|[-.]+)$/i.test(value)
+
 const yesNo = (value: string): boolean | null => {
   if (/^(y|yes|yeah|yep)\b/i.test(value)) return true
   if (/^(n|no|nope)\b/i.test(value)) return false
@@ -99,12 +111,14 @@ export const parseMetaAnswers = (fieldData?: MetaFieldDatum[] | null): ParsedMet
     plotLocation: null,
     answers: {},
   }
+  let plotCityOnly = false
   let firstName = ''
   let lastName = ''
 
   for (const field of fieldData || []) {
     const key = clean(field?.name).toLowerCase()
-    const value = (field?.values || []).map(clean).filter(Boolean).join(', ')
+    const raw = (field?.values || []).map(clean).filter(Boolean)
+    let value = raw.join(', ')
     if (!key || !value) continue
 
     if (NAME_KEYS.has(key)) {
@@ -134,12 +148,17 @@ export const parseMetaAnswers = (fieldData?: MetaFieldDatum[] | null): ParsedMet
       // an unreadable number is worth showing to the rep.
       if (/^(phone|phone_number|mobile|mobile_number|work_phone_number)$/.test(key)) continue
     }
+    value = raw.map(answerText).join(', ')
     if (CITY_KEYS.has(key)) result.city = result.city || value
 
     if (!result.budget && key.includes('budget')) result.budget = value.slice(0, 200)
     else if (result.plotOwned === null && /\b(own|have)\b.*plot/.test(key.replace(/_/g, ' '))) result.plotOwned = yesNo(value)
-    else if (!result.plotLocation && /(which area|where|locat).*plot|plot.*(locat|area)/.test(key.replace(/_/g, ' '))) {
-      result.plotLocation = value.slice(0, 300)
+    else if (/(which area|where|locat).*plot|plot.*(locat|area)/.test(key.replace(/_/g, ' ')) && !isBlankAnswer(value)) {
+      if (!result.plotLocation) result.plotLocation = value.slice(0, 300)
+      // Newer forms ask for the city first, then the area: keep both.
+      else if (plotCityOnly) result.plotLocation = `${value}, ${result.plotLocation}`.slice(0, 300)
+      plotCityOnly = detectServedCity(value) !== null && value.length <= 12
+      if (plotCityOnly) result.city = result.city || value
     }
 
     let label = questionLabel(key)
@@ -153,7 +172,8 @@ export const parseMetaAnswers = (fieldData?: MetaFieldDatum[] | null): ParsedMet
 
 /** The two cities the team serves, under the names its routing rules use. */
 export const detectServedCity = (text?: string | null): 'Bangalore' | 'Mysore' | null => {
-  const value = String(text || '')
+  // Mysore Road is a part of Bangalore.
+  const value = String(text || '').replace(/(mysore|mysuru)\s*(road|rd)\b/gi, 'Bangalore')
   const bangalore = /bang[ae]?l[ou]+re?|beng[ae]?l[ou]+ru|(^|[^a-z])blr([^a-z]|$)/i.test(value)
   const mysore = /mysore|mysuru|maisuru/i.test(value)
   if (bangalore === mysore) return null
