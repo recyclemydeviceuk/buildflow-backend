@@ -71,6 +71,17 @@ export interface ILead extends Document {
   utmTerm?: string | null
   utmContent?: string | null
   metaLeadId?: string | null
+  // Which Meta ad the lead came from (campaign / campaignId hold the campaign).
+  metaAdId?: string | null
+  metaAdName?: string | null
+  metaAdsetId?: string | null
+  metaAdsetName?: string | null
+  metaFormId?: string | null
+  metaFormName?: string | null
+  metaPlatform?: string | null
+  metaOrganic?: boolean | null
+  // When the customer submitted the form, as opposed to when the CRM got it.
+  metaCreatedAt?: Date | null
   googleClickId?: string | null
   linkedInLeadId?: string | null
   assignmentAcknowledged?: boolean
@@ -177,6 +188,15 @@ const LeadSchema = new Schema<ILead>(
     utmTerm: { type: String, default: null },
     utmContent: { type: String, default: null },
     metaLeadId: { type: String, default: null },
+    metaAdId: { type: String, default: null },
+    metaAdName: { type: String, default: null },
+    metaAdsetId: { type: String, default: null },
+    metaAdsetName: { type: String, default: null },
+    metaFormId: { type: String, default: null },
+    metaFormName: { type: String, default: null },
+    metaPlatform: { type: String, default: null },
+    metaOrganic: { type: Boolean, default: null },
+    metaCreatedAt: { type: Date, default: null },
     googleClickId: { type: String, default: null },
     linkedInLeadId: { type: String, default: null },
     assignmentAcknowledged: { type: Boolean, default: true },
@@ -212,6 +232,9 @@ LeadSchema.index({ owner: 1, disposition: 1 })
 LeadSchema.index({ disposition: 1, expectedMonth: 1 })
 LeadSchema.index({ name: 'text', phone: 'text', alternatePhone: 'text', email: 'text' })
 LeadSchema.index({ krayaLeadId: 1 }, { sparse: true })
+LeadSchema.index({ metaLeadId: 1 }, { sparse: true })
+LeadSchema.index({ externalId: 1 }, { sparse: true })
+LeadSchema.index({ updatedAt: -1 })
 
 // ─────────────────────────────────────────────────────────────────────────
 // "Lead created" event for integrations (Kraya). Every creation path goes

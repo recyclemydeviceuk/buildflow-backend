@@ -14,6 +14,13 @@ import {
   fetchLinkedInLeadsToCRM,
   getExotelNumbers,
 } from '../controllers/integration.controller'
+import {
+  backfillMetaAdDetails,
+  checkMetaConnection,
+  getMetaAds,
+  getMetaStatus,
+  syncMetaNow,
+} from '../controllers/meta.controller'
 import { authenticate } from '../middleware/auth.middleware'
 import { requireManager } from '../middleware/role.middleware'
 import { validate } from '../middleware/validate.middleware'
@@ -37,5 +44,11 @@ router.get('/linkedin/forms', getLinkedInLeadForms)
 router.post('/linkedin/fetch-leads', fetchLinkedInLeadsToCRM)
 
 router.get('/exotel/numbers', getExotelNumbers)
+
+router.get('/meta/status', getMetaStatus)
+router.get('/meta/check', checkMetaConnection)
+router.get('/meta/ads', getMetaAds)
+router.post('/meta/sync', syncMetaNow)
+router.post('/meta/backfill', backfillMetaAdDetails)
 
 export default router

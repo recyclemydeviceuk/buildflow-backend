@@ -2132,7 +2132,7 @@ export const deleteLead = async (req: Request, res: Response, next: NextFunction
     // Block phone from being auto-recreated by Exotel webhooks / call sync
     await blockDeletedPhones([lead.phone, lead.alternatePhone].filter(Boolean) as string[])
 
-    // Block Meta/Make externalId from being re-imported via the Make webhook
+    // Block the Meta lead id from being re-imported by the Meta lead feed
     await blockDeletedExternalIds([
       { externalId: lead.externalId, source: lead.source },
       { externalId: lead.metaLeadId, source: lead.source || 'Meta' },
@@ -2195,7 +2195,7 @@ export const bulkDeleteLeads = async (req: Request, res: Response, next: NextFun
     )
     await blockDeletedPhones(phonesToBlock)
 
-    // Block externalIds from being re-imported via the Make webhook
+    // Block external ids from being re-imported by the Meta lead feed
     const externalIdsToBlock = accessibleLeads.flatMap((lead) => [
       { externalId: lead.externalId, source: lead.source },
       { externalId: lead.metaLeadId, source: lead.source || 'Meta' },

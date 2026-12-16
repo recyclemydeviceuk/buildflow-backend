@@ -5,7 +5,8 @@ import {
   handleExotelSmsStatus,
   handleExotelAnalyzeResult,
   handleWebsiteLead,
-  handleMakeLead,
+  handleMetaWebhook,
+  verifyMetaWebhook,
   handleWhatsAppWebhook,
   verifyWhatsAppWebhook,
   handleKrayaLeadWebhook,
@@ -27,7 +28,8 @@ router.post('/exotel/analyze', handleExotelAnalyzeResult)
 
 router.post('/website/lead', handleWebsiteLead)
 
-router.post('/make/lead', handleMakeLead)
+router.get('/meta', verifyMetaWebhook)
+router.post('/meta', handleMetaWebhook)
 
 router.post('/kraya/lead', handleKrayaLeadWebhook)
 

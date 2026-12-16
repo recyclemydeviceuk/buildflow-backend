@@ -36,6 +36,8 @@ export const EXPORTABLE_FIELDS: ExportableField[] = [
   { key: 'plotOwned', label: 'Plot Owned' },
   { key: 'buildType', label: 'Build Type' },
   { key: 'campaign', label: 'Campaign' },
+  { key: 'metaAdsetName', label: 'Ad Set' },
+  { key: 'metaAdName', label: 'Ad' },
   { key: 'meetingType', label: 'Meeting Type' },
   { key: 'meetingLocation', label: 'Meeting Location' },
   { key: 'failedReason', label: 'Failed Reason' },

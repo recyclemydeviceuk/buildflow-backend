@@ -10,7 +10,7 @@ import { krayaConfig } from '../config/kraya'
 import { logger } from '../utils/logger'
 import crypto from 'crypto'
 
-export { handleMakeLead } from '../webhooks/make.webhook'
+export { handleMetaWebhook, verifyMetaWebhook } from '../webhooks/meta.webhook'
 
 // Constant-time comparison; hashing first makes the lengths equal.
 const secretsMatch = (provided: string, expected: string): boolean => {

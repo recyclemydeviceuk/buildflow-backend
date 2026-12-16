@@ -9,6 +9,7 @@ import { startReminderNotifier, stopReminderNotifier } from './jobs/reminderNoti
 import { startCallSyncPoller, stopCallSyncPoller } from './jobs/callSyncPoller.job'
 import { startTeamDigest, stopTeamDigest } from './jobs/teamDigest.job'
 import { integrationSyncJob } from './jobs/integrationSync.job'
+import { startMetaSync, stopMetaSync } from './jobs/metaSync.job'
 import { registerKrayaLeadSync } from './services/kraya.service'
 
 const httpServer = http.createServer(app)
@@ -27,12 +28,14 @@ const start = async () => {
   startReminderNotifier()
   startCallSyncPoller()
   startTeamDigest()
+  startMetaSync()
 }
 
 const shutdown = () => {
   stopReminderNotifier()
   stopCallSyncPoller()
   stopTeamDigest()
+  stopMetaSync()
   integrationSyncJob.stop()
   httpServer.close(() => process.exit(0))
 }
